@@ -224,6 +224,88 @@ describe('mcpHandle', () => {
 		expect(() => mcpHandle({ tools: [], maxBodyBytes: 0 })).toThrow(RangeError);
 	});
 
+	it('serves resources and prompts only when given', async () => {
+		const full = mcpHandle({
+			tools: [echo],
+			resources: [
+				{ uri: 'docs://a', name: 'a', title: 'A', read: (e) => `text at ${e.url.pathname}` },
+				{
+					uri: 'docs://logo',
+					name: 'logo',
+					mimeType: 'image/png',
+					read: () => ({ blob: new Uint8Array([104, 105]) })
+				}
+			],
+			prompts: [
+				{
+					name: 'summarise',
+					description: 'Summarise a page',
+					arguments: [{ name: 'page', required: true }],
+					get: ({ page }) => `Summarise ${page}`
+				}
+			]
+		});
+		const call = async (method: string, params?: object) =>
+			(await rpc(full, { jsonrpc: '2.0', id: 1, method, params })).json();
+
+		const init = await call('initialize');
+		expect(init.result.capabilities).toEqual({
+			tools: { listChanged: false },
+			resources: { listChanged: false },
+			prompts: { listChanged: false }
+		});
+		expect((await call('resources/list')).result.resources[0]).toEqual({
+			uri: 'docs://a',
+			name: 'a',
+			title: 'A'
+		});
+		expect((await call('resources/read', { uri: 'docs://a' })).result.contents).toEqual([
+			{ uri: 'docs://a', mimeType: 'text/plain', text: 'text at /mcp' }
+		]);
+		expect((await call('resources/read', { uri: 'docs://logo' })).result.contents[0]).toEqual({
+			uri: 'docs://logo',
+			mimeType: 'image/png',
+			blob: 'aGk='
+		});
+		expect((await call('resources/read', { uri: 'docs://nope' })).error.code).toBe(-32002);
+		expect((await call('resources/read')).error.code).toBe(-32602);
+
+		expect((await call('prompts/list')).result.prompts[0].name).toBe('summarise');
+		const got = await call('prompts/get', { name: 'summarise', arguments: { page: '/docs' } });
+		expect(got.result).toEqual({
+			description: 'Summarise a page',
+			messages: [{ role: 'user', content: { type: 'text', text: 'Summarise /docs' } }]
+		});
+		expect((await call('prompts/get', { name: 'summarise' })).error.code).toBe(-32602);
+		expect(
+			(await call('prompts/get', { name: 'summarise', arguments: { page: 1 } })).error.code
+		).toBe(-32602);
+		expect((await call('prompts/get', { name: 'nope' })).error.code).toBe(-32602);
+
+		const bare = await (
+			await rpc(handle, { jsonrpc: '2.0', id: 1, method: 'resources/list' })
+		).json();
+		expect(bare.error.code).toBe(-32601);
+		expect(() =>
+			mcpHandle({
+				tools: [],
+				prompts: [
+					{ name: 'x', get: () => '' },
+					{ name: 'x', get: () => '' }
+				]
+			})
+		).toThrow(TypeError);
+		expect(() =>
+			mcpHandle({
+				tools: [],
+				resources: [
+					{ uri: 'a', name: 'a', read: () => '' },
+					{ uri: 'a', name: 'b', read: () => '' }
+				]
+			})
+		).toThrow(TypeError);
+	});
+
 	it('checks origin and authorization', async () => {
 		const guarded = mcpHandle({
 			tools: [echo],

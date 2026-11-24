@@ -14,3 +14,9 @@ export {
 	type ServerTool,
 	type AnyServerTool
 } from '#lib/server/mcp.js';
+export {
+	RESOURCE_NOT_FOUND,
+	type ServerResource,
+	type ResourceBody
+} from '#lib/server/resources.js';
+export { type ServerPrompt, type PromptArgument, type PromptMessage } from '#lib/server/prompts.js';

@@ -49,6 +49,32 @@ export const handle = sequence(
 );
 ```
 
+Pass `resources` for read-only data and `prompts` for ready-made prompts. Each is advertised only when given, and both get the request event too.
+
+```ts
+mcpHandle({
+	tools,
+	resources: [
+		{
+			uri: 'docs://changelog',
+			name: 'changelog',
+			mimeType: 'text/markdown',
+			read: () => readChangelog()
+		}
+	],
+	prompts: [
+		{
+			name: 'triage_todos',
+			description: 'Sort my open todos by urgency',
+			arguments: [{ name: 'limit' }],
+			get: ({ limit = '10' }) => `List my ${limit} most urgent open todos and say why.`
+		}
+	]
+});
+```
+
+Lists are fixed when the handle is created, so they report `listChanged: false`.
+
 Request bodies over `maxBodyBytes` (default 1 MB) get a 413 before any parsing. Many adapters cap bodies already; this keeps the endpoint safe on any of them. A long call can watch `event.request.signal` to stop when the agent disconnects.
 
 <McpDemo />

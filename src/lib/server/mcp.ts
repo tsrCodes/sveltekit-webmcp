@@ -17,6 +17,8 @@ import {
 	RpcFailure,
 	type RpcRequest
 } from '#lib/server/jsonrpc.js';
+import { promptHandlers, type ServerPrompt } from '#lib/server/prompts.js';
+import { resourceHandlers, type ServerResource } from '#lib/server/resources.js';
 
 /** A tool served to non-browser agents over MCP. */
 export interface ServerTool<
@@ -52,6 +54,10 @@ export interface McpHandleOptions {
 	/** Endpoint path. Default `/mcp`. */
 	path?: string;
 	tools: readonly AnyServerTool[];
+	/** Read-only data clients can list and fetch. Advertised only when given. */
+	resources?: readonly ServerResource[];
+	/** Ready-made prompts clients can offer their user. Advertised only when given. */
+	prompts?: readonly ServerPrompt[];
 	/** Decide who may call the endpoint, e.g. `({ locals }) => !!locals.user`. Default: everyone. */
 	authorize?: (event: RequestEvent) => boolean | Promise<boolean>;
 	/** Extra origins allowed to call from a browser. Same-origin is always allowed. */
@@ -163,12 +169,22 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 		version: options.version ?? '1.0.0'
 	};
 
+	const resources = options.resources && resourceHandlers(options.resources);
+	const prompts = options.prompts && promptHandlers(options.prompts);
+	// Lists are fixed at setup and there is no stream to push changes on.
+	const capabilities = {
+		tools: { listChanged: false },
+		...(resources && { resources: { listChanged: false } }),
+		...(prompts && { prompts: { listChanged: false } })
+	};
+
 	const dispatch = async (request: RpcRequest, event: RequestEvent): Promise<unknown> => {
-		switch (request.method) {
+		const { method, params } = request;
+		switch (method) {
 			case 'initialize':
 				return {
-					protocolVersion: negotiate(request.params?.protocolVersion),
-					capabilities: { tools: { listChanged: false } },
+					protocolVersion: negotiate(params?.protocolVersion),
+					capabilities,
 					serverInfo,
 					...(options.instructions && { instructions: options.instructions })
 				};
@@ -177,10 +193,13 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 			case 'tools/list':
 				return { tools: served.map(listEntry) };
 			case 'tools/call':
-				return callTool(entries.get(String(request.params?.name)), request.params, event);
-			default:
-				throw new RpcFailure(RPC_ERRORS.methodNotFound);
+				return callTool(entries.get(String(params?.name)), params, event);
 		}
+		if (resources && method === 'resources/list') return resources.list();
+		if (resources && method === 'resources/read') return resources.read(params, event);
+		if (prompts && method === 'prompts/list') return prompts.list();
+		if (prompts && method === 'prompts/get') return prompts.get(params, event);
+		throw new RpcFailure(RPC_ERRORS.methodNotFound);
 	};
 
 	return async ({ event, resolve }) => {
