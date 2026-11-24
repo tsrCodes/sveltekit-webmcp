@@ -25,8 +25,15 @@ export const RESOURCE_NOT_FOUND = -32002;
 // Big enough to be fast, small enough to stay under argument-count limits.
 const BASE64_CHUNK = 0x8000;
 
-/** `btoa` exists in Node, Deno, Bun and Workers; `Buffer` does not everywhere. */
+type NativeBase64 = Uint8Array & { toBase64?: () => string };
+
+/**
+ * Prefer the native `Uint8Array#toBase64` (no copy). Otherwise fall back to
+ * `btoa`, which exists in Node, Deno, Bun and Workers where `Buffer` may not.
+ */
 function toBase64(bytes: Uint8Array): string {
+	const native = (bytes as NativeBase64).toBase64;
+	if (typeof native === 'function') return native.call(bytes);
 	const parts: string[] = [];
 	for (let start = 0; start < bytes.length; start += BASE64_CHUNK) {
 		parts.push(String.fromCharCode(...bytes.subarray(start, start + BASE64_CHUNK)));

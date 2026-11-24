@@ -273,6 +273,15 @@ describe('mcpHandle', () => {
 			mimeType: 'image/png',
 			blob: 'aGk='
 		});
+		const native = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64');
+		Reflect.deleteProperty(Uint8Array.prototype, 'toBase64');
+		try {
+			expect((await call('resources/read', { uri: 'docs://logo' })).result.contents[0].blob).toBe(
+				'aGk='
+			);
+		} finally {
+			if (native) Object.defineProperty(Uint8Array.prototype, 'toBase64', native);
+		}
 		expect((await call('resources/read', { uri: 'docs://nope' })).error.code).toBe(-32002);
 		expect((await call('resources/read')).error.code).toBe(-32602);
 
