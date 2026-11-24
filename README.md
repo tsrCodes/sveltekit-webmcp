@@ -2,6 +2,10 @@
 
 # sveltekit-webmcp
 
+[![CI](https://github.com/tsrCodes/sveltekit-webmcp/actions/workflows/ci.yml/badge.svg)](https://github.com/tsrCodes/sveltekit-webmcp/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/sveltekit-webmcp)](https://www.npmjs.com/package/sveltekit-webmcp)
+[![license](https://img.shields.io/npm/l/sveltekit-webmcp)](LICENSE)
+
 WebMCP for SvelteKit. Let AI agents use your app through tools you define, written the Svelte way:
 runes, `{@attach}` attachments, `createContext`, `createSubscriber`, and SvelteKit remote functions.
 
@@ -53,7 +57,7 @@ lists the issues, so it can retry.
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `sveltekit-webmcp`                    | `tool`, `attachTool`, `setWebMCP`, `getWebMCP`, `registeredTools`, `isSupported`, `toolActivity`, types |
 | `sveltekit-webmcp/kit`                | `commandTool`, `queryTool`, `formTool`, `navigateTool`, `pageContextTool`, `searchTool`                 |
-| `sveltekit-webmcp/server`             | `webmcpHandle`, `mcpHandle`, `serverTool`                                                               |
+| `sveltekit-webmcp/server`             | `webmcpHandle`, `mcpHandle`, `serverTool`, `memoryLimitStore`, types                                    |
 | `sveltekit-webmcp/devtools`           | `WebMCPDevtools`                                                                                        |
 | `sveltekit-webmcp/testing`            | `mockModelContext`, `callTool`, `waitForTool`                                                           |
 | `sveltekit-webmcp/testing/playwright` | `test` and `expect` with a `webmcp` fixture                                                             |
@@ -99,14 +103,14 @@ tool({
 	description: 'Move money between accounts',
 	consequential: true, // asks the user first; declined -> "User declined"
 	untrusted: false, // true for user-written output; dev warning on invisible Unicode
-	limit: { calls: 5, per: '1m' }, // client-side; over the limit -> "Rate limited"
+	limit: { calls: 5, per: '1m' }, // counted in this tab; over the limit -> "Rate limited"
 	input: transferSchema,
 	execute: (input) => bank.transfer(input)
 });
 ```
 
 Short names map to the draft's `readOnlyHint`, `consequentialHint`, `untrustedContentHint` and
-`debugging`. Server-side limits stay your app's job.
+`debugging`. Server tools count limits per user with `limitStore` and `limitKey` (see Server).
 
 ### Element tools with `attachTool()`
 
@@ -136,6 +140,7 @@ Rendered means registered; removed by `{#if}` or `{#each}` means unregistered.
 		prefix: 'shop_',
 		confirm: (request) => confirmDialog.ask(request),
 		onError: (error, toolName) => console.error(toolName, error),
+		onToolCall: ({ toolName, durationMs }) => metrics.track(toolName, durationMs),
 		exposedTo: []
 	});
 </script>
@@ -240,6 +245,20 @@ export const handle = sequence(
 marked `server: true` are listed, and each one receives the request event. Remote functions
 can be called from `execute`, so the same query or command serves both kinds of agent.
 
+More `mcpHandle` options:
+
+| Option                  | What it does                                                                |
+| ----------------------- | --------------------------------------------------------------------------- |
+| `resources`             | Read-only data (`uri`, `name`, `read(event)`), text or bytes                |
+| `prompts`               | Ready-made prompts (`name`, `arguments`, `get(args, event)`)                |
+| `limitStore`            | Where tool `limit`s are counted; pass a Redis or KV store for serverless    |
+| `limitKey`              | Who a call counts against, e.g. `({ locals }) => locals.user?.id ?? 'anon'` |
+| `onToolCall`, `onError` | Logging and metrics hooks; a hook that throws never changes the result      |
+| `maxBodyBytes`          | Bodies over this get a 413 before parsing. Default 1 MB                     |
+
+`examples/mcp-client.js` is a plain-HTTP agent you can point at any `/mcp` endpoint:
+`node examples/mcp-client.js http://localhost:4173/mcp`.
+
 ### Devtools
 
 ```svelte
@@ -295,11 +314,16 @@ pnpm lint
 pnpm test:unit    # unit + browser component tests
 pnpm test:e2e     # builds, then runs Playwright against the docs site with the polyfill
 pnpm build        # docs site + package + publint
+pnpm size         # gzip budget per package entry (after build)
 ```
 
 `WEBMCP_NATIVE=1 pnpm test:e2e` adds a run in installed Chrome with the native API
 turned on (`--enable-features=WebMCP`). If your stable Chrome does not ship it yet,
-point the run at another channel, for example `WEBMCP_CHANNEL=chrome-dev`.
+point the run at another channel, for example `WEBMCP_CHANNEL=chrome-beta`. CI does this
+nightly against Chrome Beta.
+
+Releases: push a `v*` tag matching `package.json`; the release workflow checks, builds and
+publishes to npm with provenance. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 The docs site is markdown: one page per area in `src/content/docs`, rendered by mdsvex
 at `/docs/[...slug]`, with the live demos in `src/docs/demos`. It deploys to Vercel;
