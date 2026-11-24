@@ -52,7 +52,8 @@ export class BodyTooLarge extends Error {
 async function readCapped(request: Request, maxBytes: number): Promise<Uint8Array> {
 	if (!request.body) return new Uint8Array();
 	const reader = request.body.getReader();
-	let chunks: Uint8Array[] = [];
+	// Local buffer, never shared; pushing keeps reads linear in body size.
+	const chunks: Uint8Array[] = [];
 	let total = 0;
 	for (;;) {
 		const { done, value } = await reader.read();
@@ -62,7 +63,7 @@ async function readCapped(request: Request, maxBytes: number): Promise<Uint8Arra
 			await reader.cancel();
 			throw new BodyTooLarge(maxBytes);
 		}
-		chunks = [...chunks, value];
+		chunks.push(value);
 	}
 	const bytes = new Uint8Array(total);
 	let offset = 0;
