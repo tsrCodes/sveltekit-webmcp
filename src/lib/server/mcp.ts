@@ -3,7 +3,12 @@ import '$app/server';
 import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import type { ToolHints } from '#lib/core/annotations.js';
-import { createLimiter, type Limiter, type RateLimit } from '#lib/core/limit.js';
+import {
+	memoryLimitStore,
+	resolveLimit,
+	type RateLimit,
+	type RateLimitStore
+} from '#lib/core/limit.js';
 import { assertToolName } from '#lib/core/register.js';
 import { runTool } from '#lib/core/run.js';
 import { toJsonSchema, type InferSchemaOutput, type ToolSchema } from '#lib/core/schema.js';
@@ -31,7 +36,7 @@ export interface ServerTool<
 	output?: ToolSchema;
 	/** Must be `true` for the tool to be served. Nothing is exposed by accident. */
 	server: boolean;
-	/** Per-process rate limit. Per-user limits stay the app's job. */
+	/** Rate limit, counted per `limitKey` in the handle's `limitStore`. */
 	limit?: RateLimit;
 	/** Runs on the server with the request event, so `locals` carries your auth. */
 	execute: (input: InferSchemaOutput<S>, event: RequestEvent) => unknown;
@@ -71,6 +76,17 @@ export interface McpHandleOptions {
 	 * before any parsing. Default 1 MB.
 	 */
 	maxBodyBytes?: number;
+	/**
+	 * Where tool rate limits are counted. Default: this process's memory,
+	 * which on serverless means each instance counts on its own. Pass a
+	 * shared store to hold limits across instances.
+	 */
+	limitStore?: RateLimitStore;
+	/**
+	 * Who a call counts against, e.g. `({ locals }) => locals.user?.id ?? 'anon'`.
+	 * Default: one shared count per tool.
+	 */
+	limitKey?: (event: RequestEvent) => string | Promise<string>;
 }
 
 const DEFAULT_MAX_BODY_BYTES = 1_000_000;
@@ -79,7 +95,18 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03
 
 interface Entry {
 	tool: AnyServerTool;
-	limiter?: Limiter;
+	limit?: { calls: number; windowMs: number };
+}
+
+interface Limits {
+	store: RateLimitStore;
+	key: (event: RequestEvent) => string | Promise<string>;
+}
+
+function gateFor(entry: Entry, limits: Limits, event: RequestEvent) {
+	const { limit } = entry;
+	if (!limit) return undefined;
+	return async () => limits.store.hit(`${entry.tool.name}:${await limits.key(event)}`, limit);
 }
 
 function mcpAnnotations(tool: AnyServerTool) {
@@ -120,7 +147,8 @@ function originAllowed(event: RequestEvent, allowed: readonly string[]): boolean
 async function callTool(
 	entry: Entry | undefined,
 	params: RpcRequest['params'],
-	event: RequestEvent
+	event: RequestEvent,
+	limits: Limits
 ) {
 	if (!entry) throw new RpcFailure({ ...RPC_ERRORS.invalidParams, message: 'Unknown tool' });
 	const { tool } = entry;
@@ -132,7 +160,7 @@ async function callTool(
 			input: tool.input,
 			output: tool.output,
 			hints: tool,
-			limiter: entry.limiter,
+			gate: gateFor(entry, limits, event),
 			// The agent's own client asks the user; the app's authorize() guards access.
 			confirm: () => true,
 			execute: (input: unknown) => execute(input, event)
@@ -161,9 +189,16 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 	const entries = new Map<string, Entry>(
 		served.map((tool) => [
 			tool.name,
-			{ tool, limiter: tool.limit ? createLimiter(tool.limit) : undefined }
+			{
+				tool,
+				limit: tool.limit && resolveLimit(tool.limit)
+			}
 		])
 	);
+	const limits: Limits = {
+		store: options.limitStore ?? memoryLimitStore(),
+		key: options.limitKey ?? (() => 'all')
+	};
 	const serverInfo = {
 		name: options.name ?? 'sveltekit-webmcp',
 		version: options.version ?? '1.0.0'
@@ -193,7 +228,7 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 			case 'tools/list':
 				return { tools: served.map(listEntry) };
 			case 'tools/call':
-				return callTool(entries.get(String(params?.name)), params, event);
+				return callTool(entries.get(String(params?.name)), params, event, limits);
 		}
 		if (resources && method === 'resources/list') return resources.list();
 		if (resources && method === 'resources/read') return resources.read(params, event);

@@ -36,12 +36,17 @@ export function parseWindow(window: LimitWindow): number {
 	return Number(match[1]) * UNIT_MS[match[2]];
 }
 
-/** Sliding-window limiter. Client side only; server limits stay the app's job. */
-export function createLimiter(limit: RateLimit): Limiter {
+/** Check a limit and turn its window into milliseconds. Throws `RangeError` when invalid. */
+export function resolveLimit(limit: RateLimit): { calls: number; windowMs: number } {
 	if (!Number.isInteger(limit.calls) || limit.calls < 1) {
 		throw new RangeError(`Rate limit calls must be a positive integer, got ${limit.calls}`);
 	}
-	const windowMs = parseWindow(limit.per);
+	return { calls: limit.calls, windowMs: parseWindow(limit.per) };
+}
+
+/** Sliding-window limiter for one key, kept in memory. */
+export function createLimiter(limit: RateLimit): Limiter {
+	const { windowMs } = resolveLimit(limit);
 	let stamps: number[] = [];
 
 	const prune = (now: number) => {
@@ -62,6 +67,43 @@ export function createLimiter(limit: RateLimit): Limiter {
 		},
 		reset() {
 			stamps = [];
+		}
+	};
+}
+
+/**
+ * Where server rate-limit counts live. Swap the in-memory default for a
+ * shared store (Redis, a KV) so limits hold across serverless instances.
+ */
+export interface RateLimitStore {
+	/**
+	 * Count one call for `key`. Resolve `0` when the call is allowed, or the
+	 * milliseconds until the next call is allowed when it is not.
+	 */
+	hit(key: string, limit: { calls: number; windowMs: number }): number | Promise<number>;
+}
+
+// Past this many keys, idle ones are dropped so per-user keys cannot grow forever.
+const SWEEP_AT = 10_000;
+
+/** The default store: per-process memory. Fine for one long-lived server. */
+export function memoryLimitStore(): RateLimitStore {
+	const limiters = new Map<string, Limiter>();
+	const sweep = (now: number) => {
+		for (const [key, limiter] of limiters) {
+			if (limiter.retryAfter(now) === 0) limiters.delete(key);
+		}
+	};
+	return {
+		hit(key, { calls, windowMs }) {
+			const now = Date.now();
+			if (limiters.size >= SWEEP_AT && !limiters.has(key)) sweep(now);
+			let limiter = limiters.get(key);
+			if (!limiter) {
+				limiter = createLimiter({ calls, per: windowMs });
+				limiters.set(key, limiter);
+			}
+			return limiter.take(now) ? 0 : limiter.retryAfter(now);
 		}
 	};
 }

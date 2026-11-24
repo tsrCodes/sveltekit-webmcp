@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import * as z from 'zod';
-import { mcpHandle, serverTool, toolsPolicy, webmcpHandle } from '#lib/server/index.js';
+import {
+	mcpHandle,
+	memoryLimitStore,
+	serverTool,
+	toolsPolicy,
+	webmcpHandle
+} from '#lib/server/index.js';
 
 type HandleInput = Parameters<ReturnType<typeof webmcpHandle>>[0];
 
@@ -304,6 +310,37 @@ describe('mcpHandle', () => {
 				]
 			})
 		).toThrow(TypeError);
+	});
+
+	it('counts limits per key in a pluggable store', async () => {
+		const hits: string[] = [];
+		const shared = memoryLimitStore();
+		const store = {
+			hit: async (key: string, limit: { calls: number; windowMs: number }) => {
+				hits.push(key);
+				return shared.hit(key, limit);
+			}
+		};
+		const perUser = mcpHandle({
+			tools: [{ ...echo, limit: { calls: 1, per: '1m' } } as never],
+			limitStore: store,
+			limitKey: (e) => e.request.headers.get('x-user') ?? 'anon'
+		});
+		const call = {
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'tools/call',
+			params: { name: 'echo', arguments: { text: 'a' } }
+		};
+		const as = async (user: string) =>
+			(await (await rpc(perUser, call, { headers: { 'x-user': user } })).json()).result;
+		expect((await as('ann')).isError).toBeUndefined();
+		expect((await as('bob')).isError).toBeUndefined();
+		expect((await as('ann')).content[0].text).toMatch(/^Rate limited\. Try again in 60s/);
+		expect(hits).toEqual(['echo:ann', 'echo:bob', 'echo:ann']);
+		expect(() =>
+			mcpHandle({ tools: [{ ...echo, limit: { calls: 0, per: '1m' } } as never] })
+		).toThrow(RangeError);
 	});
 
 	it('checks origin and authorization', async () => {

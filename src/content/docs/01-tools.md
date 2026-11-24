@@ -73,7 +73,7 @@ If the browser rejects a registration (duplicate name, blocked by policy, bad sc
 
 <Feature id="F21" />
 
-`limit: { calls: 3, per: '10s' }` turns extra calls into an `isError` “Rate limited” result. This is client side; server limits stay your job.
+`limit: { calls: 3, per: '10s' }` turns extra calls into an `isError` “Rate limited” result. This counts calls in the current tab. For limits that hold per user across servers, see `limitStore` on `mcpHandle()`.
 
 <ToolsDemos {demo} feature="F21" />
 

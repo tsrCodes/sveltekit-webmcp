@@ -20,3 +20,4 @@ export {
 	type ResourceBody
 } from '#lib/server/resources.js';
 export { type ServerPrompt, type PromptArgument, type PromptMessage } from '#lib/server/prompts.js';
+export { memoryLimitStore, type RateLimitStore } from '#lib/core/limit.js';

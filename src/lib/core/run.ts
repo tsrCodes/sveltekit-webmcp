@@ -36,6 +36,8 @@ export interface RunPlan {
 	output?: ToolSchema;
 	hints: ToolHints;
 	limiter?: Limiter;
+	/** Async limit check, e.g. a shared store. Resolves ms to wait, 0 when allowed. */
+	gate?: () => number | Promise<number>;
 	confirm?: ConfirmHandler;
 	element?: Element;
 	execute: (input: never, context: ExecuteContext) => unknown;
@@ -81,6 +83,8 @@ async function guard(plan: RunPlan, input: unknown): Promise<ToolResult | { inpu
 	if (plan.limiter && !plan.limiter.take()) {
 		return errorResult(MESSAGES.rateLimited(Math.ceil(plan.limiter.retryAfter() / 1000)));
 	}
+	const wait = plan.gate ? await plan.gate() : 0;
+	if (wait > 0) return errorResult(MESSAGES.rateLimited(Math.ceil(wait / 1000)));
 	const checked = await validate(plan.input, input ?? {});
 	if (!checked.success) return errorResult(MESSAGES.invalidInput(formatIssues(checked.issues)));
 	if (plan.hints.consequential) {

@@ -75,6 +75,24 @@ mcpHandle({
 
 Lists are fixed when the handle is created, so they report `listChanged: false`.
 
+A tool's `limit` is counted per `limitKey` (default: one count per tool) in `limitStore` (default: this process's memory). On serverless each instance has its own memory, so pass a shared store to make limits real:
+
+```ts
+import type { RateLimitStore } from 'sveltekit-webmcp/server';
+
+// A fixed-window counter on any store with atomic increment and expiry.
+const redisLimits: RateLimitStore = {
+	async hit(key, { calls, windowMs }) {
+		const count = await redis.incr(key);
+		if (count === 1) await redis.pexpire(key, windowMs);
+		if (count <= calls) return 0;
+		return Math.max(await redis.pttl(key), 1);
+	}
+};
+
+mcpHandle({ tools, limitStore: redisLimits, limitKey: ({ locals }) => locals.user?.id ?? 'anon' });
+```
+
 Request bodies over `maxBodyBytes` (default 1 MB) get a 413 before any parsing. Many adapters cap bodies already; this keeps the endpoint safe on any of them. A long call can watch `event.request.signal` to stop when the agent disconnects.
 
 <McpDemo />

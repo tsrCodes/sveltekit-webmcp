@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fromSpecAnnotations, toSpecAnnotations } from '#lib/core/annotations.js';
-import { createLimiter, parseWindow } from '#lib/core/limit.js';
+import { createLimiter, memoryLimitStore, parseWindow } from '#lib/core/limit.js';
 import { assertToolName, describeTool, shapeKey } from '#lib/core/register.js';
 import {
 	errorMessage,
@@ -22,6 +22,32 @@ describe('annotations', () => {
 	it('returns undefined when no hint is set', () => {
 		expect(toSpecAnnotations({})).toBeUndefined();
 		expect(fromSpecAnnotations(undefined)).toEqual({});
+	});
+});
+
+describe('memoryLimitStore', () => {
+	it('counts each key on its own', () => {
+		const store = memoryLimitStore();
+		const limit = { calls: 1, windowMs: 60_000 };
+		expect(store.hit('a', limit)).toBe(0);
+		expect(store.hit('a', limit)).toBeGreaterThan(0);
+		expect(store.hit('b', limit)).toBe(0);
+	});
+
+	it('sweeps idle keys once it holds many', () => {
+		vi.useFakeTimers();
+		try {
+			const store = memoryLimitStore();
+			const limit = { calls: 1, windowMs: 1_000 };
+			for (let index = 0; index < 10_000; index += 1) store.hit(`k${index}`, limit);
+			expect(store.hit('k0', limit)).toBeGreaterThan(0);
+			vi.advanceTimersByTime(1_000);
+			// A new key at the cap sweeps every idle key, so k0 starts fresh.
+			expect(store.hit('new', limit)).toBe(0);
+			expect(store.hit('k0', limit)).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 
