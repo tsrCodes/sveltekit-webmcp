@@ -106,6 +106,18 @@ test('server sets headers and serves MCP', async ({ request }) => {
 	expect(result.content[0].text).toContain('Read the WebMCP draft');
 });
 
+test('server serves resources and prompts over MCP', async ({ request }) => {
+	const rpc = async (id: number, method: string, params?: object) =>
+		(await request.post('/mcp', { data: { jsonrpc: '2.0', id, method, params } })).json();
+	const init = await rpc(1, 'initialize', { protocolVersion: '2025-11-25' });
+	expect(Object.keys(init.result.capabilities)).toEqual(['tools', 'resources', 'prompts']);
+	const read = await rpc(2, 'resources/read', { uri: 'demo://todos' });
+	const todos = JSON.parse(read.result.contents[0].text) as { text: string }[];
+	expect(todos.some((todo) => todo.text === 'Read the WebMCP draft')).toBe(true);
+	const prompt = await rpc(3, 'prompts/get', { name: 'plan_my_day', arguments: { hours: '2' } });
+	expect(prompt.result.messages[0].content.text).toContain('next 2 hours');
+});
+
 test('devtools fires a tool by hand', async ({ page, webmcp }) => {
 	await page.goto('/docs/devtools');
 	await webmcp.waitForTool('docs_echo');
