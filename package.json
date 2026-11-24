@@ -72,7 +72,8 @@
 		"test:unit": "vitest",
 		"test": "pnpm test:unit --run && pnpm test:e2e",
 		"test:e2e": "pnpm build && playwright test",
-		"test:coverage": "vitest run --coverage"
+		"test:coverage": "vitest run --coverage",
+		"size": "node scripts/check-size.js"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
