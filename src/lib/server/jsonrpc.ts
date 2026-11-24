@@ -42,6 +42,49 @@ export function rpcError(id: RequestId | null, error: RpcError, status = 200): R
 	});
 }
 
+/** Thrown by `readJson` when a body is bigger than the allowed size. */
+export class BodyTooLarge extends Error {
+	constructor(readonly limit: number) {
+		super(`Request body is over ${limit} bytes`);
+	}
+}
+
+async function readCapped(request: Request, maxBytes: number): Promise<Uint8Array> {
+	if (!request.body) return new Uint8Array();
+	const reader = request.body.getReader();
+	let chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel();
+			throw new BodyTooLarge(maxBytes);
+		}
+		chunks = [...chunks, value];
+	}
+	const bytes = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return bytes;
+}
+
+/**
+ * Read a JSON body, refusing anything over `maxBytes`. Checks the declared
+ * `content-length` first, then counts bytes while reading, since the header
+ * can be missing or wrong. Throws `BodyTooLarge`, or `SyntaxError` on bad JSON.
+ */
+export async function readJson(request: Request, maxBytes: number): Promise<unknown> {
+	const declared = Number(request.headers.get('content-length'));
+	if (Number.isFinite(declared) && declared > maxBytes) throw new BodyTooLarge(maxBytes);
+	const bytes = await readCapped(request, maxBytes);
+	return JSON.parse(new TextDecoder().decode(bytes));
+}
+
 /** Narrow an unknown body to a single JSON-RPC request, or `undefined`. */
 export function asRequest(body: unknown): RpcRequest | undefined {
 	if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;

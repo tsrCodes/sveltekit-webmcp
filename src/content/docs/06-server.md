@@ -49,4 +49,6 @@ export const handle = sequence(
 );
 ```
 
+Request bodies over `maxBodyBytes` (default 1 MB) get a 413 before any parsing. Many adapters cap bodies already; this keeps the endpoint safe on any of them. A long call can watch `event.request.signal` to stop when the agent disconnects.
+
 <McpDemo />

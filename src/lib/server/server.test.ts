@@ -192,6 +192,38 @@ describe('mcpHandle', () => {
 		expect(get.status).toBe(405);
 	});
 
+	it('refuses bodies over maxBodyBytes', async () => {
+		const small = mcpHandle({ tools: [echo], maxBodyBytes: 64 });
+		const big = JSON.stringify({
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'ping',
+			params: { pad: 'x'.repeat(100) }
+		});
+		const declared = await rpc(small, big, {
+			headers: { 'content-length': String(big.length) }
+		});
+		expect(declared.status).toBe(413);
+
+		const bytes = new TextEncoder().encode(big);
+		const stream = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(bytes.slice(0, 40));
+				controller.enqueue(bytes.slice(40));
+				controller.close();
+			}
+		});
+		const streamed = await rpc(small, undefined, {
+			body: stream,
+			duplex: 'half'
+		} as RequestInit);
+		expect(streamed.status).toBe(413);
+
+		const ok = await rpc(small, { jsonrpc: '2.0', id: 1, method: 'ping' });
+		expect(ok.status).toBe(200);
+		expect(() => mcpHandle({ tools: [], maxBodyBytes: 0 })).toThrow(RangeError);
+	});
+
 	it('checks origin and authorization', async () => {
 		const guarded = mcpHandle({
 			tools: [echo],

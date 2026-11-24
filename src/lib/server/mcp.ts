@@ -9,6 +9,8 @@ import { runTool } from '#lib/core/run.js';
 import { toJsonSchema, type InferSchemaOutput, type ToolSchema } from '#lib/core/schema.js';
 import {
 	asRequest,
+	BodyTooLarge,
+	readJson,
 	RPC_ERRORS,
 	rpcError,
 	rpcResult,
@@ -58,7 +60,14 @@ export interface McpHandleOptions {
 	name?: string;
 	version?: string;
 	instructions?: string;
+	/**
+	 * Largest request body accepted, in bytes. Bigger requests get a 413
+	 * before any parsing. Default 1 MB.
+	 */
+	maxBodyBytes?: number;
 }
+
+const DEFAULT_MAX_BODY_BYTES = 1_000_000;
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -137,6 +146,10 @@ async function callTool(
  */
 export function mcpHandle(options: McpHandleOptions): Handle {
 	const path = options.path ?? '/mcp';
+	const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+	if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
+		throw new RangeError(`maxBodyBytes must be a positive integer, got ${maxBodyBytes}`);
+	}
 	const served = options.tools.filter((tool) => tool.server === true);
 	served.forEach((tool) => assertToolName(tool.name));
 	const entries = new Map<string, Entry>(
@@ -183,8 +196,11 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 		}
 		let body: unknown;
 		try {
-			body = await event.request.json();
-		} catch {
+			body = await readJson(event.request, maxBodyBytes);
+		} catch (error) {
+			if (error instanceof BodyTooLarge) {
+				return new Response('Payload Too Large', { status: 413 });
+			}
 			return rpcError(null, RPC_ERRORS.parse, 400);
 		}
 		const request = asRequest(body);
