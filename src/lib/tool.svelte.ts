@@ -2,7 +2,7 @@ import { untrack } from 'svelte';
 import { recordCall } from '#lib/activity.svelte.js';
 import { getWebMCP, type WebMCPConfig } from '#lib/context.js';
 import type { ToolHints } from '#lib/core/annotations.js';
-import { devWarn } from '#lib/core/dev.js';
+import { devWarn, runHook } from '#lib/core/dev.js';
 import { createLimiter, type Limiter, type RateLimit } from '#lib/core/limit.js';
 import { onToolCancel } from '#lib/core/model-context.js';
 import { describeTool, registerSpecTool, shapeKey } from '#lib/core/register.js';
@@ -118,13 +118,15 @@ export class Tool<S extends ToolSchema | undefined = undefined, R = unknown> {
 		try {
 			const plan = this.#plan();
 			const result = await runTool(plan, input, AbortSignal.any([signal, controller.signal]));
-			recordCall({
+			const call = {
 				toolName: plan.name,
 				input,
 				result,
 				startedAt,
 				durationMs: Date.now() - startedAt
-			});
+			};
+			recordCall(call);
+			runHook('onToolCall', () => this.#config.onToolCall?.(call));
 			this.lastResult = result;
 			this.callCount += 1;
 			if (result.isError) this.#report(new Error(result.content[0]?.text ?? 'Tool failed'));
@@ -138,7 +140,7 @@ export class Tool<S extends ToolSchema | undefined = undefined, R = unknown> {
 
 	#report(error: Error): void {
 		this.error = error;
-		this.#config.onError?.(error, this.name);
+		runHook('onError', () => this.#config.onError?.(error, this.name));
 	}
 
 	/** Run the tool locally through the same validation path agents use. */

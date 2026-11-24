@@ -343,6 +343,37 @@ describe('mcpHandle', () => {
 		).toThrow(RangeError);
 	});
 
+	it('reports calls and errors to hooks without changing results', async () => {
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const calls: string[] = [];
+		const failures: string[] = [];
+		const hooked = mcpHandle({
+			tools: [echo],
+			onToolCall: (call, e) => {
+				calls.push(`${call.toolName}@${e.url.pathname}:${call.result.isError ? 'error' : 'ok'}`);
+				throw new Error('logger down');
+			},
+			onError: (error, name) => {
+				failures.push(`${name}:${error.message.split('\n')[0]}`);
+			}
+		});
+		const call = async (args: object) => {
+			const response = await rpc(hooked, {
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'tools/call',
+				params: { name: 'echo', arguments: args }
+			});
+			return response.json();
+		};
+		expect((await call({ text: 'hi' })).result.content[0].text).toBe('hi from /mcp');
+		expect((await call({ text: 1 })).result.isError).toBe(true);
+		expect(calls).toEqual(['echo@/mcp:ok', 'echo@/mcp:error']);
+		expect(failures).toEqual(['echo:Invalid input:']);
+		expect(errors).toHaveBeenCalledTimes(2);
+		errors.mockRestore();
+	});
+
 	it('checks origin and authorization', async () => {
 		const guarded = mcpHandle({
 			tools: [echo],

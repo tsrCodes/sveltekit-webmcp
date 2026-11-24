@@ -20,10 +20,14 @@ Optional app-wide settings, set once in the root layout and passed down through 
 		prefix: 'shop_',
 		confirm: (request) => confirmDialog.ask(request),
 		onError: (error, toolName) => console.error(toolName, error),
+		onToolCall: ({ toolName, durationMs, result }) =>
+			metrics.track('tool_call', { toolName, durationMs, failed: !!result.isError }),
 		exposedTo: []
 	});
 </script>
 ```
+
+`onToolCall` runs after every call with the tool name, input, result and timing; `onError` runs when a call fails. A hook that throws is logged and never changes what the agent gets back.
 
 <ConfigDemo />
 

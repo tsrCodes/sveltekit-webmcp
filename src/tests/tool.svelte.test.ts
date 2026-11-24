@@ -8,7 +8,7 @@ import {
 	waitForTool,
 	type MockModelContext
 } from '#lib/testing/index.js';
-import type { Tool, ToolOptions, ToolSchema } from '#lib/index.js';
+import { Tool, type ToolOptions, type ToolSchema } from '#lib/index.js';
 import ToolHost from './fixtures/ToolHost.svelte';
 
 type AnyOptions = ToolOptions<ToolSchema | undefined>;
@@ -236,5 +236,32 @@ describe('tool()', () => {
 		await waitForTool('posts');
 		await callTool('posts');
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining('U+200B'));
+	});
+
+	it('reports every call to onToolCall and keeps results when hooks throw', async () => {
+		const seen: string[] = [];
+		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const instance = new Tool(
+			{
+				name: 'hooked',
+				description: 'Hooked',
+				execute: ({ fail }: { fail?: boolean }) => {
+					if (fail) throw new Error('boom');
+					return 'ok';
+				}
+			} as AnyOptions,
+			{
+				onToolCall: (call) => {
+					seen.push(`${call.toolName}:${call.result.isError ? 'error' : 'ok'}`);
+					throw new Error('logger down');
+				},
+				onError: () => Promise.reject(new Error('reporter down'))
+			}
+		);
+		expect((await instance.call({})).content[0].text).toBe('ok');
+		const failed = await instance.call({ fail: true });
+		expect(failed.isError).toBe(true);
+		expect(seen).toEqual(['hooked:ok', 'hooked:error']);
+		await until(() => errors.mock.calls.length === 3);
 	});
 });

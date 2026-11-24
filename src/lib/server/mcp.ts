@@ -2,7 +2,9 @@
 import '$app/server';
 import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
+import type { ToolCallRecord } from '#lib/activity.svelte.js';
 import type { ToolHints } from '#lib/core/annotations.js';
+import { runHook } from '#lib/core/dev.js';
 import {
 	memoryLimitStore,
 	resolveLimit,
@@ -87,6 +89,10 @@ export interface McpHandleOptions {
 	 * Default: one shared count per tool.
 	 */
 	limitKey?: (event: RequestEvent) => string | Promise<string>;
+	/** Called after every tool call, failed or not. Use it for logging and metrics. */
+	onToolCall?: (call: ToolCallRecord, event: RequestEvent) => void | Promise<void>;
+	/** Called when a tool call ends in an error result. */
+	onError?: (error: Error, toolName: string, event: RequestEvent) => void | Promise<void>;
 }
 
 const DEFAULT_MAX_BODY_BYTES = 1_000_000;
@@ -98,12 +104,13 @@ interface Entry {
 	limit?: { calls: number; windowMs: number };
 }
 
-interface Limits {
+interface CallContext {
 	store: RateLimitStore;
 	key: (event: RequestEvent) => string | Promise<string>;
+	hooks: Pick<McpHandleOptions, 'onToolCall' | 'onError'>;
 }
 
-function gateFor(entry: Entry, limits: Limits, event: RequestEvent) {
+function gateFor(entry: Entry, limits: CallContext, event: RequestEvent) {
 	const { limit } = entry;
 	if (!limit) return undefined;
 	return async () => limits.store.hit(`${entry.tool.name}:${await limits.key(event)}`, limit);
@@ -148,26 +155,42 @@ async function callTool(
 	entry: Entry | undefined,
 	params: RpcRequest['params'],
 	event: RequestEvent,
-	limits: Limits
+	context: CallContext
 ) {
 	if (!entry) throw new RpcFailure({ ...RPC_ERRORS.invalidParams, message: 'Unknown tool' });
 	const { tool } = entry;
 	const execute = tool.execute as (input: unknown, event: RequestEvent) => unknown;
-	return runTool(
+	const input = params?.arguments ?? {};
+	const startedAt = Date.now();
+	const result = await runTool(
 		{
 			name: tool.name,
 			description: tool.description,
 			input: tool.input,
 			output: tool.output,
 			hints: tool,
-			gate: gateFor(entry, limits, event),
+			gate: gateFor(entry, context, event),
 			// The agent's own client asks the user; the app's authorize() guards access.
 			confirm: () => true,
-			execute: (input: unknown) => execute(input, event)
+			execute: (value: unknown) => execute(value, event)
 		},
-		params?.arguments ?? {},
+		input,
 		event.request.signal
 	);
+	const { onToolCall, onError } = context.hooks;
+	const call = {
+		toolName: tool.name,
+		input,
+		result,
+		startedAt,
+		durationMs: Date.now() - startedAt
+	};
+	runHook('onToolCall', () => onToolCall?.(call, event));
+	if (result.isError) {
+		const error = new Error(result.content[0]?.text ?? 'Tool failed');
+		runHook('onError', () => onError?.(error, tool.name, event));
+	}
+	return result;
 }
 
 /**
@@ -195,9 +218,10 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 			}
 		])
 	);
-	const limits: Limits = {
+	const context: CallContext = {
 		store: options.limitStore ?? memoryLimitStore(),
-		key: options.limitKey ?? (() => 'all')
+		key: options.limitKey ?? (() => 'all'),
+		hooks: { onToolCall: options.onToolCall, onError: options.onError }
 	};
 	const serverInfo = {
 		name: options.name ?? 'sveltekit-webmcp',
@@ -228,7 +252,7 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 			case 'tools/list':
 				return { tools: served.map(listEntry) };
 			case 'tools/call':
-				return callTool(entries.get(String(params?.name)), params, event, limits);
+				return callTool(entries.get(String(params?.name)), params, event, context);
 		}
 		if (resources && method === 'resources/list') return resources.list();
 		if (resources && method === 'resources/read') return resources.read(params, event);

@@ -1,6 +1,7 @@
 import { createContext, onDestroy } from 'svelte';
 import type { PolyfillLoader, WaitOptions } from '#lib/core/model-context.js';
 import type { ConfirmHandler } from '#lib/core/run.js';
+import type { ToolCallRecord } from '#lib/activity.svelte.js';
 
 /** App-wide settings, set once with `setWebMCP()` in a root layout. */
 export interface WebMCPConfig {
@@ -16,6 +17,8 @@ export interface WebMCPConfig {
 	confirm?: ConfirmHandler;
 	/** Called when registering or running a tool fails. */
 	onError?: (error: Error, toolName: string) => void;
+	/** Called after every tool call, failed or not. Use it for logging and metrics. */
+	onToolCall?: (call: ToolCallRecord) => void;
 	/** Origins allowed to call tools across frames. Default: none. */
 	exposedTo?: string[];
 	/**

@@ -10,6 +10,9 @@ export interface ToolCall {
 	durationMs: number;
 }
 
+/** A finished call as handed to `onToolCall`. */
+export type ToolCallRecord = Omit<ToolCall, 'id'>;
+
 const MAX_CALLS = 50;
 
 let calls = $state.raw<ToolCall[]>([]);

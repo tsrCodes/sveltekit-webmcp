@@ -93,6 +93,8 @@ const redisLimits: RateLimitStore = {
 mcpHandle({ tools, limitStore: redisLimits, limitKey: ({ locals }) => locals.user?.id ?? 'anon' });
 ```
 
+`onToolCall(call, event)` and `onError(error, toolName, event)` work like the browser hooks in `setWebMCP()`, with the request event added, so you can log who called what.
+
 Request bodies over `maxBodyBytes` (default 1 MB) get a 413 before any parsing. Many adapters cap bodies already; this keeps the endpoint safe on any of them. A long call can watch `event.request.signal` to stop when the agent disconnects.
 
 <McpDemo />
