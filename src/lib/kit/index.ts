@@ -1,3 +1,9 @@
+export {
+	actionTool,
+	toFormData,
+	ACTION_MESSAGES,
+	type ActionToolOptions
+} from '#lib/kit/action.svelte.js';
 export { commandTool } from '#lib/kit/command.svelte.js';
 export { queryTool } from '#lib/kit/query.svelte.js';
 export {

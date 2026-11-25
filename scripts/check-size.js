@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 /** Gzipped bytes allowed per entry. Raise a budget on purpose, never by accident. */
 const BUDGETS = {
 	'dist/index.js': 15_000,
-	'dist/kit/index.js': 19_000,
+	'dist/kit/index.js': 20_000,
 	'dist/server/index.js': 16_000,
 	'dist/testing/index.js': 6_000
 };
