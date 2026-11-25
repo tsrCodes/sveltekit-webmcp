@@ -56,7 +56,7 @@ lists the issues, so it can retry.
 | Import                                | Contents                                                                                                |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `sveltekit-webmcp`                    | `tool`, `attachTool`, `setWebMCP`, `getWebMCP`, `registeredTools`, `isSupported`, `toolActivity`, types |
-| `sveltekit-webmcp/kit`                | `commandTool`, `queryTool`, `formTool`, `navigateTool`, `pageContextTool`, `searchTool`                 |
+| `sveltekit-webmcp/kit`                | `commandTool`, `queryTool`, `formTool`, `actionTool`, `navigateTool`, `pageContextTool`, `searchTool`   |
 | `sveltekit-webmcp/server`             | `webmcpHandle`, `mcpHandle`, `serverTool`, `memoryLimitStore`, types                                    |
 | `sveltekit-webmcp/devtools`           | `WebMCPDevtools`                                                                                        |
 | `sveltekit-webmcp/testing`            | `mockModelContext`, `callTool`, `waitForTool`                                                           |
@@ -190,6 +190,19 @@ The real remote function runs, so server validation and single-flight refreshes 
 `formTool` fills the fields (the user sees it), submits through the form element and returns
 `result`, or the field issues as an `isError` result. It is consequential by default. Use `toArg`
 when a remote function takes a plain value: `toArg: ({ slug }) => slug`.
+
+Classic form actions in `+page.server.ts` work too. `actionTool` posts the agent's input as
+form data, like `use:enhance`, and returns the action's data, its `fail()` data as an error to
+fix, or the redirect:
+
+```ts
+actionTool({
+	name: 'subscribe',
+	description: 'Subscribe an email address to the newsletter',
+	action: '?/subscribe',
+	input: z.object({ email: z.email() })
+});
+```
 
 ### Navigation, page context, search
 

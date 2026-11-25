@@ -70,7 +70,8 @@ export const DOC_PAGES: DocPage[] = [
 		features: [
 			{ id: 'F13', title: 'commandTool()', summary: 'A remote command as a tool.' },
 			{ id: 'F14', title: 'queryTool()', summary: 'A remote query as a read-only tool.' },
-			{ id: 'F15', title: 'formTool()', summary: 'A remote form the agent fills in.' }
+			{ id: 'F15', title: 'formTool()', summary: 'A remote form the agent fills in.' },
+			{ id: 'F25', title: 'actionTool()', summary: 'A classic form action the agent posts to.' }
 		]
 	},
 	{
@@ -128,7 +129,7 @@ export function docNeighbours(slug: string): { previous?: DocPage; next?: DocPag
 	return { previous: DOC_PAGES[index - 1], next: DOC_PAGES[index + 1] };
 }
 
-/** A feature by its id (`F1`…`F24`). Throws on a typo, so a broken page fails the build. */
+/** A feature by its id (`F1`…`F25`). Throws on a typo, so a broken page fails the build. */
 export function findFeature(id: string): Feature {
 	const feature = DOC_PAGES.flatMap((doc) => doc.features).find((entry) => entry.id === id);
 	if (!feature) throw new Error(`Unknown feature ${id}`);

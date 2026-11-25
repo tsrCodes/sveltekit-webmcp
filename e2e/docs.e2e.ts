@@ -139,3 +139,21 @@ test('the native run really uses the browser API', async ({ page }, testInfo) =>
 	});
 	expect(isNative).toBe(true);
 });
+
+test('an agent posts to a classic form action', async ({ page, webmcp }) => {
+	await page.goto('/docs/kit');
+	await webmcp.waitForTool('docs_subscribe');
+	const allow = () => page.getByRole('button', { name: 'Allow' }).click();
+
+	const [bad] = await Promise.all([webmcp.callTool('docs_subscribe', { email: 'nope' }), allow()]);
+	expect(bad.isError).toBe(true);
+	expect(bad.content[0].text).toContain('Enter a valid email address');
+	await expect(page.getByText('Enter a valid email address')).toBeVisible();
+
+	const [ok] = await Promise.all([
+		webmcp.callTool('docs_subscribe', { email: 'ada@example.com', weekly: true }),
+		allow()
+	]);
+	expect(JSON.parse(ok.content[0].text)).toEqual({ subscribed: 'ada@example.com', weekly: true });
+	await expect(page.getByText('Subscribed ada@example.com (weekly)')).toBeVisible();
+});

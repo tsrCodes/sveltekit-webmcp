@@ -3,7 +3,7 @@
 	import { findFeature } from '#docs/features.js';
 
 	interface Props {
-		/** Feature id from the spec, `F1` to `F24`. */
+		/** Feature id from the spec, `F1` to `F25`. */
 		id: string;
 	}
 

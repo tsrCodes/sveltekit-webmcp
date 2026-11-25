@@ -8,6 +8,10 @@ All notable changes to this package. The format follows
 
 ### Added
 
+- `actionTool()` in `sveltekit-webmcp/kit` exposes a classic form action from
+  `+page.server.ts` as a tool. Input is posted as form data like `use:enhance`; the agent gets
+  the returned data, `fail()` data to fix and retry, the redirect, or the error. `toFormData()`
+  is exported for custom bodies.
 - `mcpHandle()` serves MCP `resources` and `prompts`. Each is advertised only when given.
 - `mcpHandle()` takes `limitStore` and `limitKey`, so tool rate limits can be counted per user
   in a shared store (Redis, a KV) and hold across serverless instances. `memoryLimitStore()` is
