@@ -31,7 +31,15 @@
 	];
 </script>
 
-<svelte:head><title>sveltekit-webmcp</title></svelte:head>
+<svelte:head>
+	<title>sveltekit-webmcp</title>
+	<meta property="og:title" content="sveltekit-webmcp" />
+	<meta
+		property="og:description"
+		content="Docs and live demos for sveltekit-webmcp: let AI agents use your SvelteKit app through tools you define."
+	/>
+	<meta name="twitter:title" content="sveltekit-webmcp" />
+</svelte:head>
 
 <div class="mx-auto w-full max-w-5xl px-4 sm:px-6">
 	<section class="py-16 sm:py-24">
