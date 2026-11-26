@@ -23,7 +23,9 @@ export interface ServerResource {
 export const RESOURCE_NOT_FOUND = -32002;
 
 // Big enough to be fast, small enough to stay under argument-count limits.
-const BASE64_CHUNK = 0x8000;
+// A multiple of 3 bytes, so each chunk encodes to base64 with no padding and
+// the pieces join into the same string as encoding the whole thing at once.
+const BASE64_CHUNK = 3 * 0x2000;
 
 type NativeBase64 = Uint8Array & { toBase64?: () => string };
 
@@ -34,11 +36,13 @@ type NativeBase64 = Uint8Array & { toBase64?: () => string };
 function toBase64(bytes: Uint8Array): string {
 	const native = (bytes as NativeBase64).toBase64;
 	if (typeof native === 'function') return native.call(bytes);
+	// Encode chunk by chunk, so no binary string the size of the whole blob
+	// is ever built next to the base64 result.
 	const parts: string[] = [];
 	for (let start = 0; start < bytes.length; start += BASE64_CHUNK) {
-		parts.push(String.fromCharCode(...bytes.subarray(start, start + BASE64_CHUNK)));
+		parts.push(btoa(String.fromCharCode(...bytes.subarray(start, start + BASE64_CHUNK))));
 	}
-	return btoa(parts.join(''));
+	return parts.join('');
 }
 
 function listEntry(resource: ServerResource) {

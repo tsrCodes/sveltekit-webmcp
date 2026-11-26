@@ -231,6 +231,8 @@ describe('mcpHandle', () => {
 	});
 
 	it('serves resources and prompts only when given', async () => {
+		// Spans several encoder chunks and ends on a partial 3-byte group
+		const bigBlob = Uint8Array.from({ length: 100_003 }, (_, i) => (i * 31) % 256);
 		const full = mcpHandle({
 			tools: [echo],
 			resources: [
@@ -240,7 +242,8 @@ describe('mcpHandle', () => {
 					name: 'logo',
 					mimeType: 'image/png',
 					read: () => ({ blob: new Uint8Array([104, 105]) })
-				}
+				},
+				{ uri: 'docs://big', name: 'big', read: () => ({ blob: bigBlob }) }
 			],
 			prompts: [
 				{
@@ -278,6 +281,9 @@ describe('mcpHandle', () => {
 		try {
 			expect((await call('resources/read', { uri: 'docs://logo' })).result.contents[0].blob).toBe(
 				'aGk='
+			);
+			expect((await call('resources/read', { uri: 'docs://big' })).result.contents[0].blob).toBe(
+				Buffer.from(bigBlob).toString('base64')
 			);
 		} finally {
 			if (native) Object.defineProperty(Uint8Array.prototype, 'toBase64', native);
