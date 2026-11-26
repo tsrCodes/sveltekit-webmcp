@@ -63,6 +63,14 @@ async function main() {
 	if (init.capabilities.prompts) {
 		const { prompts } = await rpc('prompts/list');
 		for (const prompt of prompts) {
+			// A real agent fills these in; this example only reads prompts that
+			// work with their defaults.
+			const required = (prompt.arguments ?? []).filter((argument) => argument.required);
+			if (required.length > 0) {
+				const names = required.map((argument) => argument.name).join(', ');
+				show(`Prompt ${prompt.name}`, `(skipped: needs ${names})`);
+				continue;
+			}
 			const { messages } = await rpc('prompts/get', { name: prompt.name, arguments: {} });
 			show(`Prompt ${prompt.name}`, messages.map((message) => message.content.text).join('\n'));
 		}
