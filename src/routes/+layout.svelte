@@ -2,6 +2,7 @@
 	import './layout.css';
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { SITE } from '#docs/site.js';
 	import { ModeWatcher } from 'mode-watcher';
 	import { setWebMCP } from '#lib/index.js';
 	import { navigateTool, pageContextTool } from '#lib/kit/index.js';
@@ -46,7 +47,11 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" href="/favicon.ico" sizes="32x32" />
+	<link rel="icon" href={favicon} type="image/svg+xml" />
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	<meta name="theme-color" content={SITE.themeColor.light} media="(prefers-color-scheme: light)" />
+	<meta name="theme-color" content={SITE.themeColor.dark} media="(prefers-color-scheme: dark)" />
 </svelte:head>
 
 <ModeWatcher />
