@@ -110,7 +110,7 @@ test('server serves resources and prompts over MCP', async ({ request }) => {
 	const rpc = async (id: number, method: string, params?: object) =>
 		(await request.post('/mcp', { data: { jsonrpc: '2.0', id, method, params } })).json();
 	const init = await rpc(1, 'initialize', { protocolVersion: '2025-11-25' });
-	expect(Object.keys(init.result.capabilities)).toEqual(['tools', 'resources', 'prompts']);
+	expect(Object.keys(init.result.capabilities).sort()).toEqual(['prompts', 'resources', 'tools']);
 	const read = await rpc(2, 'resources/read', { uri: 'demo://todos' });
 	const todos = JSON.parse(read.result.contents[0].text) as { text: string }[];
 	expect(todos.some((todo) => todo.text === 'Read the WebMCP draft')).toBe(true);
