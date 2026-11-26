@@ -3,6 +3,7 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import { Button } from '#docs/components/ui/button/index.js';
+	import Seo from '#docs/components/Seo.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -10,13 +11,11 @@
 	const { previous, next } = $derived(data.neighbours);
 </script>
 
-<svelte:head>
-	<title>{data.doc.title} · sveltekit-webmcp</title>
-	<meta name="description" content={data.doc.description} />
-	<meta property="og:title" content="{data.doc.title} · sveltekit-webmcp" />
-	<meta property="og:description" content={data.doc.description} />
-	<meta name="twitter:title" content="{data.doc.title} · sveltekit-webmcp" />
-</svelte:head>
+<Seo
+	title={data.doc.title}
+	description={data.doc.description}
+	pathname={`/docs/${data.doc.slug}`}
+/>
 
 <div class="flex gap-10">
 	<article class="min-w-0 flex-1 py-8">

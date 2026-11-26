@@ -5,6 +5,8 @@
 	import { Badge } from '#docs/components/ui/badge/index.js';
 	import { Button } from '#docs/components/ui/button/index.js';
 	import { DOC_PAGES } from '#docs/features.js';
+	import Seo from '#docs/components/Seo.svelte';
+	import { SITE } from '#docs/site.js';
 	import Install from '../content/home/install.md';
 	import QuickStart from '../content/home/quick-start.md';
 
@@ -31,15 +33,7 @@
 	];
 </script>
 
-<svelte:head>
-	<title>sveltekit-webmcp</title>
-	<meta property="og:title" content="sveltekit-webmcp" />
-	<meta
-		property="og:description"
-		content="Docs and live demos for sveltekit-webmcp: let AI agents use your SvelteKit app through tools you define."
-	/>
-	<meta name="twitter:title" content="sveltekit-webmcp" />
-</svelte:head>
+<Seo description={SITE.description} pathname="/" />
 
 <div class="mx-auto w-full max-w-5xl px-4 sm:px-6">
 	<section class="py-16 sm:py-24">

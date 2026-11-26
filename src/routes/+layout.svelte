@@ -1,8 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import type { Snippet } from 'svelte';
-	import { asset, resolve } from '$app/paths';
-	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import { ModeWatcher } from 'mode-watcher';
 	import { setWebMCP } from '#lib/index.js';
 	import { navigateTool, pageContextTool } from '#lib/kit/index.js';
@@ -17,11 +16,6 @@
 
 	const confirmer = new Confirmer();
 	const DOCS_PREFIX = '/docs/';
-	const SITE_NAME = 'sveltekit-webmcp';
-
-	// Link unfurlers (LinkedIn, Slack, X) need absolute URLs
-	const ogImage = $derived(new URL(asset('og.png'), page.url.origin).href);
-	const ogUrl = $derived(new URL(page.url.pathname, page.url.origin).href);
 
 	setWebMCP({
 		polyfill: () => import('@w3c/webmcp-polyfill'),
@@ -53,19 +47,6 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<meta name="description" content="WebMCP for SvelteKit: expose page tools to AI agents." />
-	<meta property="og:site_name" content={SITE_NAME} />
-	<meta property="og:type" content="website" />
-	<meta property="og:url" content={ogUrl} />
-	<meta property="og:image" content={ogImage} />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta
-		property="og:image:alt"
-		content="sveltekit-webmcp: let AI agents use your SvelteKit app through tools you define"
-	/>
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:image" content={ogImage} />
 </svelte:head>
 
 <ModeWatcher />
