@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sveltekit-webmcp.vercel.app/sitemap.xml
