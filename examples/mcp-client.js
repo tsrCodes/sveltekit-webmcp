@@ -8,6 +8,7 @@
 
 const endpoint = process.argv[2] ?? 'http://localhost:4173/mcp';
 const token = process.argv[3];
+const TIMEOUT_MS = 15_000;
 let nextId = 1;
 
 async function rpc(method, params) {
@@ -18,7 +19,12 @@ async function rpc(method, params) {
 			accept: 'application/json, text/event-stream',
 			...(token && { authorization: `Bearer ${token}` })
 		},
-		body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params })
+		body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params }),
+		// Fail clearly instead of hanging if the server stops answering
+		signal: AbortSignal.timeout(TIMEOUT_MS)
+	}).catch((error) => {
+		if (error.name !== 'TimeoutError') throw error;
+		throw new Error(`${method}: no answer within ${TIMEOUT_MS / 1000}s`);
 	});
 	if (!response.ok) throw new Error(`${method}: HTTP ${response.status}`);
 	const body = await response.json();
