@@ -358,6 +358,37 @@ describe('mcpHandle', () => {
 		).toThrow(RangeError);
 	});
 
+	it('answers with an internal error when a callback throws', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const boom = () => {
+			throw new Error('db password is hunter2');
+		};
+		const options = {
+			tools: [echo],
+			resources: [{ uri: 'docs://a', name: 'a', read: boom }],
+			prompts: [{ name: 'p', get: async () => boom() }]
+		};
+		const failures: string[] = [];
+		const hooked = mcpHandle({
+			...options,
+			onError: (error, name) => void failures.push(`${name}:${error.message}`)
+		});
+		const ask = async (handle: typeof hooked, method: string, params: object) => {
+			const response = await rpc(handle, { jsonrpc: '2.0', id: 7, method, params });
+			expect(response.status).toBe(200);
+			return response.json();
+		};
+		const internal = { jsonrpc: '2.0', id: 7, error: { code: -32603, message: 'Internal error' } };
+		expect(await ask(hooked, 'prompts/get', { name: 'p' })).toEqual(internal);
+		expect(await ask(hooked, 'resources/read', { uri: 'docs://a' })).toEqual(internal);
+		expect(failures).toEqual(['p:db password is hunter2', 'docs://a:db password is hunter2']);
+		expect(log).not.toHaveBeenCalled();
+		// Without a hook the error still reaches the server log.
+		expect(await ask(mcpHandle(options), 'prompts/get', { name: 'p' })).toEqual(internal);
+		expect(log).toHaveBeenCalledTimes(1);
+		log.mockRestore();
+	});
+
 	it('reports calls and errors to hooks without changing results', async () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const calls: string[] = [];

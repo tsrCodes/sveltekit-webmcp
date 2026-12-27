@@ -91,8 +91,12 @@ export interface McpHandleOptions {
 	limitKey?: (event: RequestEvent) => string | Promise<string>;
 	/** Called after every tool call, failed or not. Use it for logging and metrics. */
 	onToolCall?: (call: ToolCallRecord, event: RequestEvent) => void | Promise<void>;
-	/** Called when a tool call ends in an error result. */
-	onError?: (error: Error, toolName: string, event: RequestEvent) => void | Promise<void>;
+	/**
+	 * Called when a tool call ends in an error result, or when a resource,
+	 * prompt or limit callback throws. `name` is the tool or prompt name, or
+	 * the resource URI. Clients only see "Internal error" for a throw.
+	 */
+	onError?: (error: Error, name: string, event: RequestEvent) => void | Promise<void>;
 }
 
 const DEFAULT_MAX_BODY_BYTES = 1_000_000;
@@ -193,6 +197,22 @@ async function callTool(
 	return result;
 }
 
+/** Report an unexpected throw to the app: the `onError` hook, else the server log. */
+function reportFailure(
+	thrown: unknown,
+	{ method, params }: RpcRequest,
+	event: RequestEvent,
+	onError: McpHandleOptions['onError']
+): void {
+	if (!onError) {
+		console.error(`[sveltekit-webmcp] ${method} failed`, thrown);
+		return;
+	}
+	const error = thrown instanceof Error ? thrown : new Error(String(thrown));
+	const name = String(params?.name ?? params?.uri ?? method);
+	runHook('onError', () => onError(error, name, event));
+}
+
 /**
  * Serve server tools to non-browser agents over MCP Streamable HTTP
  * (JSON responses, no SSE). Only tools marked `server: true` are listed.
@@ -288,7 +308,8 @@ export function mcpHandle(options: McpHandleOptions): Handle {
 			return rpcResult(request.id, await dispatch(request, event));
 		} catch (error) {
 			if (error instanceof RpcFailure) return rpcError(request.id, error.error);
-			throw error;
+			reportFailure(error, request, event, options.onError);
+			return rpcError(request.id, RPC_ERRORS.internal);
 		}
 	};
 }

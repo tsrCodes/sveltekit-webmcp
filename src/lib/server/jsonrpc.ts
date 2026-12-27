@@ -15,7 +15,8 @@ export const RPC_ERRORS = {
 	parse: { code: -32700, message: 'Parse error' },
 	invalidRequest: { code: -32600, message: 'Invalid Request' },
 	methodNotFound: { code: -32601, message: 'Method not found' },
-	invalidParams: { code: -32602, message: 'Invalid params' }
+	invalidParams: { code: -32602, message: 'Invalid params' },
+	internal: { code: -32603, message: 'Internal error' }
 } as const;
 
 export interface RpcError {
