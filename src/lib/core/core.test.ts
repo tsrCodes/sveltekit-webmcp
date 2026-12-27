@@ -49,6 +49,41 @@ describe('memoryLimitStore', () => {
 			vi.useRealTimers();
 		}
 	});
+
+	it('keeps partly used counts when it sweeps', () => {
+		vi.useFakeTimers();
+		try {
+			const store = memoryLimitStore();
+			const limit = { calls: 2, windowMs: 60_000 };
+			for (let index = 0; index < 10_000; index += 1) store.hit(`k${index}`, limit);
+			store.hit('new', limit);
+			// k0 used one of two calls before the sweep; only one is left.
+			expect(store.hit('k0', limit)).toBe(0);
+			expect(store.hit('k0', limit)).toBeGreaterThan(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('does not scan every key for each new one while all are active', () => {
+		const scans = vi.spyOn(Map.prototype, Symbol.iterator);
+		try {
+			const store = memoryLimitStore();
+			const limit = { calls: 1, windowMs: 60_000 };
+			for (let index = 0; index < 15_000; index += 1) store.hit(`k${index}`, limit);
+			expect(scans.mock.calls.length).toBeLessThanOrEqual(1);
+		} finally {
+			scans.mockRestore();
+		}
+	});
+
+	it('applies each policy to a shared key on its own', () => {
+		const store = memoryLimitStore();
+		expect(store.hit('a', { calls: 5, windowMs: 60_000 })).toBe(0);
+		expect(store.hit('a', { calls: 1, windowMs: 60_000 })).toBe(0);
+		expect(store.hit('a', { calls: 1, windowMs: 60_000 })).toBeGreaterThan(0);
+		expect(store.hit('a', { calls: 5, windowMs: 60_000 })).toBe(0);
+	});
 });
 
 describe('limiter', () => {

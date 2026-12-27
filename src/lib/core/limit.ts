@@ -13,6 +13,8 @@ export interface Limiter {
 	take(now?: number): boolean;
 	/** Milliseconds until the next call is allowed (0 when one is allowed now). */
 	retryAfter(now?: number): number;
+	/** `true` when no call counts against the limit any more. */
+	isIdle(now?: number): boolean;
 	reset(): void;
 }
 
@@ -65,6 +67,10 @@ export function createLimiter(limit: RateLimit): Limiter {
 			if (stamps.length < limit.calls) return 0;
 			return windowMs - (now - stamps[0]);
 		},
+		isIdle(now = Date.now()) {
+			prune(now);
+			return stamps.length === 0;
+		},
 		reset() {
 			stamps = [];
 		}
@@ -86,22 +92,31 @@ export interface RateLimitStore {
 // Past this many keys, idle ones are dropped so per-user keys cannot grow forever.
 const SWEEP_AT = 10_000;
 
-/** The default store: per-process memory. Fine for one long-lived server. */
+/**
+ * The default store: per-process memory. Fine for one long-lived server.
+ * Keys with calls still inside their window are never dropped, since that
+ * would hand those calls back, so memory follows the number of active keys.
+ */
 export function memoryLimitStore(): RateLimitStore {
 	const limiters = new Map<string, Limiter>();
+	let sweepAt = SWEEP_AT;
 	const sweep = (now: number) => {
 		for (const [key, limiter] of limiters) {
-			if (limiter.retryAfter(now) === 0) limiters.delete(key);
+			if (limiter.isIdle(now)) limiters.delete(key);
 		}
+		// Wait until the map doubles, so busy stores do not scan on every new key.
+		sweepAt = Math.max(SWEEP_AT, limiters.size * 2);
 	};
 	return {
 		hit(key, { calls, windowMs }) {
 			const now = Date.now();
-			if (limiters.size >= SWEEP_AT && !limiters.has(key)) sweep(now);
-			let limiter = limiters.get(key);
+			// Handles sharing a store may limit the same key differently.
+			const id = `${calls}/${windowMs}:${key}`;
+			let limiter = limiters.get(id);
 			if (!limiter) {
+				if (limiters.size >= sweepAt) sweep(now);
 				limiter = createLimiter({ calls, per: windowMs });
-				limiters.set(key, limiter);
+				limiters.set(id, limiter);
 			}
 			return limiter.take(now) ? 0 : limiter.retryAfter(now);
 		}
