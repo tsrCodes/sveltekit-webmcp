@@ -39,12 +39,12 @@ Tools marked `consequential` ask before running. The request carries the tool na
 
 <Feature id="F10" />
 
-`registeredTools.current` reads `getTools()` and stays fresh through `createSubscriber` on `toolchange`. Use it to show what the agent can do here.
+`registeredTools.current` reads the browser's tool list and stays fresh through `createSubscriber`. Use it to show what the agent can do here.
 
 <ToolListDemo />
 
 <Feature id="F12" />
 
-`polyfill: true` lazy-loads `@w3c/webmcp-polyfill` in the browser only when the native API is missing (install it first). A function lets you load it yourself. Without a polyfill the package checks every 500 ms for 10 s, for extensions that inject the API late. `isSupported.current` is reactive.
+`polyfill: true` lazy-loads `@w3c/webmcp-polyfill` in the browser only when the native API is missing (install it first). A function lets you load it yourself. Without a polyfill the package checks every 500 ms for 10 s, for extensions that inject the API late. `isSupported.current` is reactive, and is `true` for both `document.modelContext` and the newer `window.toolManager`.
 
 <SupportDemo />

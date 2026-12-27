@@ -61,7 +61,7 @@ Return a string for text, an object for JSON text, or nothing for `"ok"`. Throwi
 
 <Feature id="F8" />
 
-Short names map to the draft's hints in one place: `readOnly` → `readOnlyHint`, `consequential` → `consequentialHint`, `untrusted` → `untrustedContentHint`, `debugging` → `debugging`.
+Short names map to the draft's hints in one place: `readOnly` → `readOnlyHint`, `consequential` → `consequentialHint`, `untrusted` → `untrustedContentHint`, `debugging` → `debugging`. Browsers with the newer `window.toolManager` get the enum hints instead: `effectHint`, `outputTrustHint` and `audienceHint`. If a tool sets both `readOnly` and `consequential`, `consequential` wins there.
 
 <ToolsDemos {demo} feature="F8" />
 

@@ -10,9 +10,12 @@ WebMCP for SvelteKit. Let AI agents use your app through tools you define, writt
 runes, `{@attach}` attachments, `createContext`, `createSubscriber`, and SvelteKit remote functions.
 
 [WebMCP](https://webmachinelearning.github.io/webmcp/) is a W3C Community Group draft. A page
-registers tools on `document.modelContext`, and a browser agent can discover and call them. It runs
-in a Chrome and Edge origin trial today; elsewhere you can use the
+registers tools, and a browser agent can discover and call them. It runs in a Chrome and Edge origin
+trial today; elsewhere you can use the
 [official polyfill](https://www.npmjs.com/package/@w3c/webmcp-polyfill).
+
+The draft is moving from `document.modelContext` to `window.toolManager`. This package works with
+both and picks the one the browser has, so your tools stay the same.
 
 ## Install
 
@@ -110,7 +113,7 @@ tool({
 ```
 
 Short names map to the draft's `readOnlyHint`, `consequentialHint`, `untrustedContentHint` and
-`debugging`. Server tools count limits per user with `limitStore` and `limitKey` (see Server).
+`debugging`, or to `effectHint`, `outputTrustHint` and `audienceHint` on `window.toolManager`. Server tools count limits per user with `limitStore` and `limitKey` (see Server).
 
 ### Element tools with `attachTool()`
 

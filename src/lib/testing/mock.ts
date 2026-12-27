@@ -6,6 +6,7 @@ import {
 	type SpecRegisterOptions,
 	type SpecTool
 } from '#lib/core/model-context.js';
+import { MANAGER_NAMES } from '#lib/core/tool-manager.js';
 import { refreshSupport } from '#lib/support.svelte.js';
 
 /** A fake `document.modelContext` for unit and component tests. */
@@ -106,6 +107,18 @@ class FakeModelContext extends EventTarget implements ModelContextLike {
 	}
 }
 
+// A native `window.toolManager` would win over the fake, so shadow it.
+function hideToolManager(): () => void {
+	const name = MANAGER_NAMES.manager;
+	if (!(name in window)) return () => undefined;
+	const previous = Object.getOwnPropertyDescriptor(window, name);
+	Object.defineProperty(window, name, { value: undefined, configurable: true });
+	return () => {
+		if (previous) Object.defineProperty(window, name, previous);
+		else Reflect.deleteProperty(window, name);
+	};
+}
+
 /**
  * Install a fake `document.modelContext`. Behaves like the draft: duplicate
  * names reject, aborting the registration signal removes the tool, and
@@ -114,10 +127,12 @@ class FakeModelContext extends EventTarget implements ModelContextLike {
 export function mockModelContext(): MockModelContext {
 	const previous = Object.getOwnPropertyDescriptor(document, SPEC_PROPERTY);
 	const fake = new FakeModelContext();
+	const showToolManager = hideToolManager();
 	Object.defineProperty(document, SPEC_PROPERTY, { value: fake, configurable: true });
 	refreshSupport();
 	return Object.assign(fake, {
 		restore() {
+			showToolManager();
 			if (previous) Object.defineProperty(document, SPEC_PROPERTY, previous);
 			else Reflect.deleteProperty(document, SPEC_PROPERTY);
 			refreshSupport();

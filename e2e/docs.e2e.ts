@@ -132,9 +132,13 @@ test('the native run really uses the browser API', async ({ page }, testInfo) =>
 	test.skip(testInfo.project.name !== 'chrome-native', 'Only meaningful with the native flag');
 	await page.goto('/');
 	const isNative = await page.evaluate(() => {
-		const getter = Object.getOwnPropertyDescriptor(Document.prototype, 'modelContext')?.get;
-		return (
-			getter !== undefined && Function.prototype.toString.call(getter).includes('[native code]')
+		const getters = [
+			Object.getOwnPropertyDescriptor(Document.prototype, 'modelContext')?.get,
+			Object.getOwnPropertyDescriptor(window, 'toolManager')?.get
+		];
+		return getters.some(
+			(getter) =>
+				getter !== undefined && Function.prototype.toString.call(getter).includes('[native code]')
 		);
 	});
 	expect(isNative).toBe(true);

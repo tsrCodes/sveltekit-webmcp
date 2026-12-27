@@ -1,5 +1,6 @@
-import type { SpecAnnotations } from '#lib/core/annotations.js';
+import type { ListedAnnotations, SpecAnnotations } from '#lib/core/annotations.js';
 import type { JsonSchema } from '#lib/core/json-validate.js';
+import { getToolManagerContext } from '#lib/core/tool-manager.js';
 
 /**
  * Local view of the WebMCP draft API. Kept structural so the package has no
@@ -28,7 +29,7 @@ export interface ListedTool {
 	description: string;
 	inputSchema?: object;
 	outputSchema?: object;
-	annotations?: SpecAnnotations;
+	annotations?: ListedAnnotations;
 	origin?: string;
 }
 
@@ -59,9 +60,15 @@ export const SPEC_METHODS = {
 	execute: 'executeTool'
 } as const satisfies Record<string, keyof ModelContextLike>;
 
-/** The document's model context, or `undefined` on the server or in unsupported browsers. */
+/**
+ * The page's model context, or `undefined` on the server or in unsupported
+ * browsers. Prefers the newer `window.toolManager`: when both exist,
+ * `document.modelContext` may be a polyfill.
+ */
 export function getModelContext(): ModelContextLike | undefined {
 	if (typeof document === 'undefined') return undefined;
+	const modern = getToolManagerContext();
+	if (modern) return modern;
 	const holder = document as unknown as Record<string, ModelContextLike | undefined>;
 	return holder[SPEC_PROPERTY] ?? undefined;
 }
@@ -93,7 +100,7 @@ export const LATE_INJECTION_TIMEOUT = 10_000;
 
 /**
  * Resolve with the model context as soon as it exists. Covers browser
- * extensions that inject `document.modelContext` after the page loads.
+ * extensions that inject the API after the page loads.
  */
 export function waitForModelContext(
 	options: WaitOptions = {}
