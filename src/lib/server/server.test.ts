@@ -389,6 +389,33 @@ describe('mcpHandle', () => {
 		log.mockRestore();
 	});
 
+	it('hides limit store failures from clients and does not run the tool', async () => {
+		const execute = vi.fn(() => 'ran');
+		const failures: string[] = [];
+		const handle = mcpHandle({
+			tools: [
+				serverTool({
+					name: 'limited',
+					description: 'Limited',
+					server: true,
+					limit: { calls: 1, per: '1m' },
+					execute
+				})
+			],
+			limitStore: { hit: () => Promise.reject(new Error('redis://secret down')) },
+			onError: (error, name) => void failures.push(`${name}:${error.message}`)
+		});
+		const response = await rpc(handle, {
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'tools/call',
+			params: { name: 'limited' }
+		});
+		expect((await response.json()).error).toEqual({ code: -32603, message: 'Internal error' });
+		expect(failures).toEqual(['limited:redis://secret down']);
+		expect(execute).not.toHaveBeenCalled();
+	});
+
 	it('reports calls and errors to hooks without changing results', async () => {
 		const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const calls: string[] = [];

@@ -166,6 +166,8 @@ async function callTool(
 	const execute = tool.execute as (input: unknown, event: RequestEvent) => unknown;
 	const input = params?.arguments ?? {};
 	const startedAt = Date.now();
+	const gate = gateFor(entry, context, event);
+	let gateFailure: { error: unknown } | undefined;
 	const result = await runTool(
 		{
 			name: tool.name,
@@ -173,7 +175,16 @@ async function callTool(
 			input: tool.input,
 			output: tool.output,
 			hints: tool,
-			gate: gateFor(entry, context, event),
+			gate:
+				gate &&
+				(async () => {
+					try {
+						return await gate();
+					} catch (error) {
+						gateFailure = { error };
+						throw error;
+					}
+				}),
 			// The agent's own client asks the user; the app's authorize() guards access.
 			confirm: () => true,
 			execute: (value: unknown) => execute(value, event)
@@ -181,6 +192,8 @@ async function callTool(
 		input,
 		event.request.signal
 	);
+	// A broken limit store is our fault, not the tool's; keep its message private.
+	if (gateFailure) throw gateFailure.error;
 	const { onToolCall, onError } = context.hooks;
 	const call = {
 		toolName: tool.name,
