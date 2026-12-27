@@ -80,20 +80,25 @@ A tool's `limit` is counted per `limitKey` (default: one count per tool) in `lim
 ```ts
 import type { RateLimitStore } from 'sveltekit-webmcp/server';
 
-// A fixed-window counter on any store with atomic increment and expiry.
+// A fixed-window counter. One script, so a key never ends up without an expiry.
+const HIT = `
+	local count = redis.call('INCR', KEYS[1])
+	if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+	return { count, redis.call('PTTL', KEYS[1]) }
+`;
+
 const redisLimits: RateLimitStore = {
 	async hit(key, { calls, windowMs }) {
-		const count = await redis.incr(key);
-		if (count === 1) await redis.pexpire(key, windowMs);
-		if (count <= calls) return 0;
-		return Math.max(await redis.pttl(key), 1);
+		// ioredis; other clients pass keys and arguments differently
+		const [count, ttl] = (await redis.eval(HIT, 1, key, windowMs)) as [number, number];
+		return count <= calls ? 0 : Math.max(ttl, 1);
 	}
 };
 
 mcpHandle({ tools, limitStore: redisLimits, limitKey: ({ locals }) => locals.user?.id ?? 'anon' });
 ```
 
-`onToolCall(call, event)` and `onError(error, toolName, event)` work like the browser hooks in `setWebMCP()`, with the request event added, so you can log who called what.
+`onToolCall(call, event)` and `onError(error, toolName, event)` work like the browser hooks in `setWebMCP()`, with the request event added, so you can log who called what. `onError` also gets errors thrown by a resource, prompt or limit callback; the client only sees a JSON-RPC “Internal error”. Without the hook they go to the server log.
 
 Request bodies over `maxBodyBytes` (default 1 MB) get a 413 before any parsing. Many adapters cap bodies already; this keeps the endpoint safe on any of them. A long call can watch `event.request.signal` to stop when the agent disconnects.
 
